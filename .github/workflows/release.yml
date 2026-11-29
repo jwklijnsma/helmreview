@@ -44,7 +44,7 @@ permissions:
 jobs:
   changes:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
     outputs:
       skip: ${{ steps.count.outputs.skip }}
     steps:
@@ -73,7 +73,7 @@ jobs:
   bump:
     needs: changes
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.skip != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
     permissions:
       contents: write
     outputs:
@@ -179,7 +179,7 @@ jobs:
     needs: bump
     # Runs after a successful bump (also in a dry run), or for a tag pushed by hand.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.bump.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
     permissions:
       contents: write
     env:
