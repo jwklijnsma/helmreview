@@ -124,3 +124,24 @@ Other variables:
 A repo config cannot change `ollama_host`, `api_key` or the `gitlab_*` keys
 unless you set `HELMREVIEW_TRUST_REPO_CONFIG=1`. That way, a repo you cloned
 cannot send your code to someone else's server.
+
+## Behind an OpenAI-compatible gateway (LiteLLM)
+
+Point `ollama_host` at a URL that **ends in `/v1`** and helmreview speaks the OpenAI API instead of
+Ollama's own: `/v1/models` and a streamed `/v1/chat/completions`
+with `response_format: json_schema`. That is
+how it runs behind [LiteLLM](https://docs.litellm.ai/) in front of one or more Ollama servers,
+with a key per app, failover between servers and usage per key.
+
+```bash
+OLLAMA_HOST=https://aigw.example.org/v1
+HELMREVIEW_API_KEY=sk-...          # the gateway key for this app (Bearer token)
+```
+
+- Model names are the gateway's model names; with LiteLLM in front of Ollama use the Ollama tags
+  (`qwen3-coder:30b`) as `model_name`, with the `ollama_chat/` provider.
+- `num_ctx` and `keep_alive` are sent along; LiteLLM's `ollama_chat` provider hands them to Ollama.
+- What only Ollama itself can tell (loaded models, VRAM share) is not available through a gateway.
+- Without `/v1` nothing changes: helmreview talks to Ollama directly, and `api_key` stays an optional
+  Bearer token for an auth proxy.
+
