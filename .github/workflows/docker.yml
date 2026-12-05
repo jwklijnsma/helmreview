@@ -106,8 +106,9 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm helmreview:test --version
-          # self-hosted runner: start clean, and let the container's user write the reports
-          # (rootless Docker maps --user to another uid on the host)
+          # self-hosted runner: files from an earlier run belong to the container user, so
+          # remove them from inside a container
+          docker run --rm -v "$RUNNER_TEMP:/t" --user 0 --entrypoint sh helmreview:test -c "rm -rf /t/sample /t/sample.zip" || true
           rm -rf "$RUNNER_TEMP/sample" "$RUNNER_TEMP/sample.zip"
           cp -r examples/sample-repo "$RUNNER_TEMP/sample"
           chmod -R a+rwX "$RUNNER_TEMP/sample"
@@ -134,6 +135,8 @@ jobs:
       - name: Smoke test - web UI
         run: |
           set -euo pipefail
+          # self-hosted runner: a container from an earlier run may still be there
+          docker rm -f helmreview >/dev/null 2>&1 || true
           docker run -d --name helmreview -p 127.0.0.1:8766:8766 \
             --user "$(id -u):$(id -g)" \
             --health-interval=2s --health-start-period=2s \
@@ -161,7 +164,9 @@ jobs:
 
       - name: Container logs
         if: always()
-        run: docker logs helmreview 2>&1 || true
+        run: |
+          docker logs helmreview 2>&1 || true
+          docker rm -f helmreview >/dev/null 2>&1 || true
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request' && !inputs.dry_run
