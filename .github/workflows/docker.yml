@@ -106,7 +106,11 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm helmreview:test --version
+          # self-hosted runner: start clean, and let the container's user write the reports
+          # (rootless Docker maps --user to another uid on the host)
+          rm -rf "$RUNNER_TEMP/sample" "$RUNNER_TEMP/sample.zip"
           cp -r examples/sample-repo "$RUNNER_TEMP/sample"
+          chmod -R a+rwX "$RUNNER_TEMP/sample"
           set +e
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$RUNNER_TEMP/sample:/repos/sample" \
