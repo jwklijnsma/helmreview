@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { api, AuthError } from "../api";
 import { useApp } from "../store";
 import { isActive } from "../types";
@@ -15,10 +15,14 @@ export function TopBar() {
       <div className="status-pills">
         {st && (
           <>
-            <span className="pill" title={st.ollama_error || st.ollama_host}>
-              <span className={"dot " + (st.ollama ? "ok" : "bad")} />
-              {st.ollama ? `Ollama ${st.ollama}` : "Ollama unreachable"}
-            </span>
+            {st.servers && st.servers.length > 0 ? (
+              <ServerPicker />
+            ) : (
+              <span className="pill" title={st.ollama_error || st.ollama_host}>
+                <span className={"dot " + (st.ollama ? "ok" : "bad")} />
+                {st.ollama ? `Ollama ${st.ollama}` : "Ollama unreachable"}
+              </span>
+            )}
             <ModelPicker />
             <span className="pill" title="helm (lint and template)">
               <span className={"dot " + (st.helm ? "ok" : "warn")} />
@@ -36,6 +40,79 @@ export function TopBar() {
   );
 }
 
+/** Close a popover on a click outside it or on Escape. */
+function useDismiss(open: boolean, setOpen: (v: boolean) => void, box: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open, setOpen, box]);
+}
+
+/** The Ollama server (e.g. amd / nvidia) every new scan and fix runs on; click to switch. */
+export function ServerPicker() {
+  const { status: st, setServer } = useApp();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(open, setOpen, box);
+  if (!st) return null;
+  const pick = async (name: string) => {
+    setBusy(true);
+    const ok = await setServer(name);
+    setBusy(false);
+    if (ok) setOpen(false);
+  };
+  const label = st.server || "default";
+  return (
+    <div className="model-picker" ref={box}>
+      <button className="pill keep pill-button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}
+        title={(st.ollama ? `Ollama ${st.ollama} at ${st.ollama_host}` : st.ollama_error || "Ollama is not reachable") + "; click to switch server"}>
+        <span className={"dot " + (st.ollama ? "ok" : "bad")} />
+        <span className="server-name">{label}</span>
+        {st.ollama ? <span className="muted">Ollama {st.ollama}</span> : <span className="muted">unreachable</span>}
+        <span className="caret">▾</span>
+      </button>
+      {open && (
+        <div className="popover" role="dialog" aria-label="AI server">
+          <h3>AI server</h3>
+          <p className="muted small">The Ollama server every new scan and fix runs on. Models are listed per server.</p>
+          <ul className="model-list" role="listbox" aria-label="Ollama servers">
+            {st.servers.map((s) => (
+              <li key={s.name}>
+                <button role="option" aria-selected={s.name === st.server} className={s.name === st.server ? "on" : undefined}
+                  disabled={busy} onClick={() => s.name !== st.server && pick(s.name)} title={s.error || s.url}>
+                  <span className={"dot " + (s.ollama ? "ok" : "bad")} />
+                  <span className="mono">
+                    {s.name}
+                    <span className="server-url">{s.url}</span>
+                  </span>
+                  {s.name === st.default_server && <span className="tag">default</span>}
+                  {s.name === st.server && <span className="tag now">in use</span>}
+                  {!s.ollama && <span className="tag">down</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {st.server_source === "ui" && st.default_server && (
+            <div className="popover-actions">
+              <button className="btn small" disabled={busy} onClick={() => pick("")} title="Use the server from the config / OLLAMA_SERVER again">
+                Use default ({st.default_server})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The model every new scan and fix uses; click to pick another one. */
 export function ModelPicker() {
   const { status: st, setModel } = useApp();
@@ -48,17 +125,7 @@ export function ModelPicker() {
     if (open) setChoice(current);   // only when it opens: a status refresh must not wipe what you typed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, setOpen, box);
   if (!st) return null;
 
   const installed = st.models || [];
