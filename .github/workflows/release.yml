@@ -140,8 +140,8 @@ jobs:
 
       - name: Test
         run: |
-          pip install -e ".[dev]"
-          pytest -q
+          python -m pip install -e ".[dev]"
+          python -m pytest -q
 
       - name: Bump, commit and tag
         env:
@@ -213,12 +213,12 @@ jobs:
       - name: Test (tag pushed by hand)
         if: github.event_name == 'push'
         run: |
-          pip install -e ".[dev]"
-          pytest -q
+          python -m pip install -e ".[dev]"
+          python -m pytest -q
 
       - name: Build wheel and sdist
         run: |
-          pip install build
+          python -m pip install build
           python -m build
           ls -l dist
 
