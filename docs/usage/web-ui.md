@@ -18,6 +18,10 @@ it once; the token becomes a cookie.
   keep running when you close the page. The **Jobs** button in the top bar
   shows what is running, what is waiting (with its place in the queue) and what
   finished, with progress, the log, Cancel/Remove, and download buttons.
+- **Pick the AI server** (e.g. `amd` or `nvidia`) in the top bar when more than
+  one Ollama server is configured (`OLLAMA_SERVERS`, see
+  [Choosing the AI server](../reference/configuration.md#choosing-the-ai-server)).
+  Each server shows whether it is up; new scans and fixes run on the one you pick.
 - **Pick the model** in the top bar from the models your Ollama has (or type
   one). It applies to every new scan and fix and survives restarts (saved in
   `~/.cache/helmreview/settings.json`). A model set in a repo's Options still

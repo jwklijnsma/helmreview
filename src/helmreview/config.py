@@ -9,18 +9,24 @@ from pathlib import Path
 import yaml
 
 from .models import Severity
+from . import servers as _servers
 
 CONFIG_NAMES = (".helmreview.yml", ".helmreview.yaml")
 
 # Keys a repo-level config is NOT allowed to set unless the user opts in,
 # so a cloned repo cannot point your review at someone else's server.
-REPO_UNTRUSTED_KEYS = {"ollama_host", "api_key", "gitlab_url", "gitlab_token_env",
+REPO_UNTRUSTED_KEYS = {"ollama_host", "ollama_servers", "ollama_server", "api_key",
+                       "gitlab_url", "gitlab_token_env",
                        "gitlab_projects", "gitlab_groups"}
 
 
 @dataclass
 class Config:
     ollama_host: str = "http://localhost:11434"
+    # Named Ollama servers to choose from (--server NAME, web UI), e.g.
+    # {"amd": "http://10.0.3.206:11434", "nvidia": "http://10.0.3.177:11434"}.
+    ollama_servers: dict = field(default_factory=dict)
+    ollama_server: str = ""           # the server to use; "" = ollama_host
     model: str = "qwen2.5-coder:14b"
     api_key: str = ""                 # for an Ollama behind an auth proxy
     language: str = "en"              # "en" or "nl"
@@ -95,6 +101,10 @@ class Config:
 
 ENV_MAP = {
     "OLLAMA_HOST": "ollama_host",
+    "OLLAMA_SERVERS": "ollama_servers",              # "amd=http://a:11434,nvidia=http://b:11434"
+    "HELMREVIEW_OLLAMA_SERVERS": "ollama_servers",
+    "OLLAMA_SERVER": "ollama_server",                # which of them to use by default
+    "HELMREVIEW_OLLAMA_SERVER": "ollama_server",
     "HELMREVIEW_OLLAMA_HOST": "ollama_host",
     "HELMREVIEW_MODEL": "model",
     "HELMREVIEW_API_KEY": "api_key",
@@ -162,6 +172,8 @@ def load_config(root: Path, explicit: Path | None = None) -> tuple[Config, list[
             continue
         if key in list_keys:
             setattr(cfg, key, [v.strip() for v in val.split(",") if v.strip()])
+        elif key == "ollama_servers":
+            setattr(cfg, key, _servers.parse_servers(val))
         elif key in bool_keys:
             setattr(cfg, key, val.strip().lower() in ("1", "true", "yes", "on"))
         else:
@@ -171,4 +183,18 @@ def load_config(root: Path, explicit: Path | None = None) -> tuple[Config, list[
             setattr(cfg, key, [getattr(cfg, key)])
 
     cfg.ollama_host = _normalise_host(cfg.ollama_host)
+    cfg.ollama_servers = _servers.parse_servers(cfg.ollama_servers)
+    cfg.ollama_server = str(cfg.ollama_server or "").strip()
+    try:
+        cfg.ollama_host = _servers.resolve(cfg.ollama_servers, cfg.ollama_server, cfg.ollama_host)
+    except ValueError as exc:
+        warnings.append(f"{exc}; using {cfg.ollama_host}")
+        cfg.ollama_server = ""
     return cfg, warnings
+
+
+def select_server(cfg: Config, name: str | None) -> None:
+    """Point cfg at the named Ollama server (raises ValueError for an unknown name)."""
+    if name:
+        cfg.ollama_host = _servers.resolve(cfg.ollama_servers, name, cfg.ollama_host)
+        cfg.ollama_server = name

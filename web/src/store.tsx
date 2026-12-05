@@ -26,6 +26,8 @@ interface Ctx {
   refreshStatus: () => Promise<void>;
   /** Set the model for every new scan and fix ("" = back to the configured default). */
   setModel: (model: string) => Promise<boolean>;
+  /** Pick the Ollama server for every new scan and fix ("" = back to the configured default). */
+  setServer: (server: string) => Promise<boolean>;
   /** Bumped when server settings change, so open pages reload. */
   settingsVersion: number;
   startJob: (repoId: string, action: "scan" | "fix", body: Record<string, unknown>, note?: string) => Promise<Job | null>;
@@ -160,6 +162,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [refreshStatus, toast, handleError],
   );
 
+  const setServer = useCallback(
+    async (server: string) => {
+      try {
+        const r = await api<{ server: string; server_source: string }>("settings", { method: "POST", body: { server } });
+        await refreshStatus();
+        setSettingsVersion((v) => v + 1);
+        toast({ text: r.server_source === "ui" ? `New scans and fixes run on ${r.server}.` : `Back to the default server${r.server ? ", " + r.server : ""}.`, kind: "ok" });
+        return true;
+      } catch (err) {
+        handleError(err);
+        return false;
+      }
+    },
+    [refreshStatus, toast, handleError],
+  );
+
   const startJob = useCallback(
     async (repoId: string, action: "scan" | "fix", body: Record<string, unknown>, note?: string) => {
       try {
@@ -217,8 +235,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [jobs]);
 
   const value = useMemo<Ctx>(
-    () => ({ authed, setAuthed, status, repos, jobs, repoVersion, toasts, toast, dismiss, refreshRepos, refreshJobs, refreshStatus, setModel, settingsVersion, startJob, cancelJob, jobsOpen, setJobsOpen, openJob, focusJob, handleError }),
-    [authed, status, repos, jobs, repoVersion, toasts, toast, dismiss, refreshRepos, refreshJobs, refreshStatus, setModel, settingsVersion, startJob, cancelJob, jobsOpen, openJob, focusJob, handleError],
+    () => ({ authed, setAuthed, status, repos, jobs, repoVersion, toasts, toast, dismiss, refreshRepos, refreshJobs, refreshStatus, setModel, setServer, settingsVersion, startJob, cancelJob, jobsOpen, setJobsOpen, openJob, focusJob, handleError }),
+    [authed, status, repos, jobs, repoVersion, toasts, toast, dismiss, refreshRepos, refreshJobs, refreshStatus, setModel, setServer, settingsVersion, startJob, cancelJob, jobsOpen, openJob, focusJob, handleError],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
