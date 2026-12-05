@@ -9,7 +9,8 @@ Design notes
 * Locked down by default: binds to 127.0.0.1, every API call needs the access token,
   POSTs need a custom header (no cross-site form posts), only repositories under the
   configured --root folders are reachable, and the Ollama host can never be set from the
-  browser — it comes from ~/.helmreview.yml, the environment or the server's own flags.
+  browser — it comes from ~/.helmreview.yml, the environment or the server's own flags. The
+  browser can only pick one of the named servers configured there (ollama_servers).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
+from .. import servers as ollama_servers
 from ..config import load_config
 from ..discover import is_project_root, looks_like_project
 from ..models import Severity
@@ -121,6 +123,11 @@ def build_argv(action: str, repo: Path, opts: dict) -> list[str]:
         if not MODEL_RE.match(model):
             raise ApiError(400, "invalid model name")
         argv.append(f"--model={model}")
+    server = (opts.get("server") or "").strip()
+    if server:
+        if not ollama_servers.SERVER_NAME_RE.match(server):
+            raise ApiError(400, "invalid server name")
+        argv.append(f"--server={server}")
     for p in _only_list(opts.get("only")):
         argv.append(f"--only={p}")
     if _flag(opts.get("no_cache")):
@@ -479,8 +486,15 @@ class WebApp:
             data = json.loads(self.settings_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        model = data.get("model") if isinstance(data, dict) else None
-        return {"model": model} if isinstance(model, str) and MODEL_RE.match(model) else {}
+        if not isinstance(data, dict):
+            return {}
+        out = {}
+        if isinstance(data.get("model"), str) and MODEL_RE.match(data["model"]):
+            out["model"] = data["model"]
+        if isinstance(data.get("server"), str) \
+                and ollama_servers.SERVER_NAME_RE.match(data["server"]):
+            out["server"] = data["server"]
+        return out
 
     def config_model(self) -> str:
         cfg, _ = load_config(Path.home())
@@ -489,6 +503,30 @@ class WebApp:
     def effective_model(self) -> str:
         """The model jobs use: the one picked in the UI, else the configured default."""
         return self.settings.get("model") or self.config_model()
+
+    def effective_server(self) -> str:
+        """The named Ollama server jobs use ("" = the plain ollama_host)."""
+        cfg, _ = load_config(Path.home())
+        picked = self.settings.get("server")
+        if picked and picked in cfg.ollama_servers:
+            return picked
+        return cfg.ollama_server
+
+    def set_server(self, server: str | None) -> dict:
+        server = (server or "").strip()
+        if server:
+            cfg, _ = load_config(Path.home())
+            if server not in cfg.ollama_servers:
+                raise ApiError(400, f"unknown server '{server[:40]}'")
+        with self.lock:
+            if server:
+                self.settings["server"] = server
+            else:
+                self.settings.pop("server", None)  # back to the configured default
+            self._save_settings()
+        return {"server": self.effective_server(),
+                "server_source": "ui" if self.settings.get("server") else "config",
+                "persisted": bool(self.settings_path)}
 
     def set_model(self, model: str | None) -> dict:
         model = (model or "").strip()
@@ -499,17 +537,22 @@ class WebApp:
                 self.settings["model"] = model
             else:
                 self.settings.pop("model", None)   # back to the configured default
-            if self.settings_path:
-                try:
-                    self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = self.settings_path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps(self.settings), encoding="utf-8")
-                    tmp.replace(self.settings_path)
-                except OSError as exc:
-                    raise ApiError(500, f"could not save the setting: {exc}") from None
-            self._status_cache = None
+            self._save_settings()
         return {"model": self.effective_model(), "model_source": self._model_source(),
                 "persisted": bool(self.settings_path)}
+
+    def _save_settings(self) -> None:
+        """Write self.settings (caller holds self.lock)."""
+        self._status_cache = None
+        if not self.settings_path:
+            return
+        try:
+            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.settings_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.settings), encoding="utf-8")
+            tmp.replace(self.settings_path)
+        except OSError as exc:
+            raise ApiError(500, f"could not save the setting: {exc}") from None
 
     def _model_source(self) -> str:
         return "ui" if self.settings.get("model") else "config"
@@ -522,7 +565,14 @@ class WebApp:
         from ..ollama import OllamaClient
         cfg, _ = load_config(Path.home())
         model = self.settings.get("model") or cfg.model
+        server = self.effective_server()
+        if server:
+            cfg.ollama_host = cfg.ollama_servers[server]
         st = {"version": __version__, "ollama_host": cfg.ollama_host, "model": model,
+              "server": server, "default_server": cfg.ollama_server,
+              "server_source": "ui" if self.settings.get("server") == server and server
+              else "config",
+              "servers": ollama_servers.status(cfg.ollama_servers, server, cfg.api_key),
               "model_source": self._model_source(), "default_model": cfg.model,
               "ollama": None, "model_available": None, "models": [],
               "helm": lint.version(),
@@ -550,6 +600,12 @@ class WebApp:
         opts = {k: v for k, v in (opts or {}).items() if v not in (None, "", False, [])}
         if "model" not in opts and self.settings.get("model"):
             opts["model"] = self.settings["model"]     # the model picked in the UI
+        if "server" not in opts and self.settings.get("server"):
+            opts["server"] = self.effective_server()   # the server picked in the UI
+        if opts.get("server"):
+            cfg, _ = load_config(Path.home())
+            if opts["server"] not in cfg.ollama_servers:
+                raise ApiError(400, f"unknown server '{str(opts['server'])[:40]}'")
         argv = build_argv(action, path, opts)
         with self.cv:
             for j in self.jobs.values():
@@ -870,9 +926,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._upload()
         if method == "POST" and parts == ["settings"]:
             body = self._body()
-            if "model" not in body:
+            if "model" not in body and "server" not in body:
                 raise ApiError(400, "nothing to change")
-            return self._json(200, app.set_model(body.get("model")))
+            out: dict = {}
+            if "server" in body:
+                out.update(app.set_server(body.get("server")))
+            if "model" in body:
+                out.update(app.set_model(body.get("model")))
+            return self._json(200, out)
         if len(parts) >= 2 and parts[0] == "repos":
             rid = parts[1]
             rest = parts[2:]
@@ -1042,7 +1103,9 @@ def serve(roots: list[Path], bind: str = "127.0.0.1", port: int = 8766,
         # use the model picked there.
         mr_watcher.lock = app.run_lock
         mr_watcher.scan_args = lambda: (
-            [f"--model={app.settings['model']}"] if app.settings.get("model") else [])
+            ([f"--model={app.settings['model']}"] if app.settings.get("model") else [])
+            + ([f"--server={app.effective_server()}"] if app.settings.get("server")
+               and app.effective_server() else []))
         targets = ", ".join(mr_watcher.projects + [g + "/*" for g in mr_watcher.groups])
         print(f"  merge requests: {targets} on {mr_watcher.gitlab.url}, "
               f"every {mr_watcher.interval}s", file=sys.stderr)

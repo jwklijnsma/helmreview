@@ -12,7 +12,7 @@ import sys
 import time
 
 from . import __version__, lint
-from .config import Config, load_config
+from .config import Config, load_config, select_server
 from .discover import chart_name, discover, filter_units, git_changed_files, git_changed_lines
 from .fix import Fixer, fix_report_md
 from .models import Finding, ScanResult, Severity
@@ -71,6 +71,12 @@ def make_client(cfg: Config, temperature: float | None = None) -> OllamaClient:
 
 
 def _apply_cli(cfg: Config, a: argparse.Namespace):
+    server = getattr(a, "server", None)
+    if server:
+        try:
+            select_server(cfg, server)
+        except ValueError as exc:
+            raise SystemExit(f"error: {exc}") from None
     for attr, key in [("model", "model"), ("host", "ollama_host"), ("lang", "language"),
                       ("workers", "workers"), ("num_ctx", "num_ctx"), ("fail_on", "fail_on"),
                       ("min_severity", "min_severity"), ("timeout", "timeout"),
@@ -346,8 +352,8 @@ def cmd_fix(a: argparse.Namespace) -> int:
         if not report.is_file():
             say(f"No report at {report}; running a scan first…")
             argv = ["scan", str(root), "-q", "-f", "json", "-o", str(report.parent)]
-            for flag, val in (("--host", a.host), ("--model", a.model), ("-c", a.config),
-                              ("--lang", a.lang)):
+            for flag, val in (("--server", getattr(a, "server", None)), ("--host", a.host),
+                              ("--model", a.model), ("-c", a.config), ("--lang", a.lang)):
                 if val:
                     argv += [flag, val]
             for p in a.only or []:
@@ -441,8 +447,8 @@ def cmd_watch_mrs(a: argparse.Namespace) -> int:
     for w in warnings:
         say(f"warning: {w}")
     scan_args = []
-    for flag, val in (("--model", a.model), ("--host", a.host), ("--config", a.config),
-                      ("--lang", a.lang)):
+    for flag, val in (("--model", a.model), ("--server", getattr(a, "server", None)),
+                      ("--host", a.host), ("--config", a.config), ("--lang", a.lang)):
         if val:
             scan_args.append(f"{flag}={val}")
     if a.no_llm:
@@ -498,6 +504,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-c", "--config", help="extra config file")
         sp.add_argument("-m", "--model", help="Ollama model (default qwen2.5-coder:14b)")
         sp.add_argument("--host", help="Ollama URL, e.g. http://gpu-box:11434")
+        sp.add_argument("--server", metavar="NAME",
+                        help="named Ollama server from ollama_servers / OLLAMA_SERVERS, "
+                             "e.g. amd or nvidia")
 
     s = sub.add_parser("scan", help="review the codebase (default command)")
     common(s)
@@ -598,6 +607,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-c", "--config", help="extra config file")
     g.add_argument("-m", "--model", help="Ollama model")
     g.add_argument("--host", help="Ollama URL, e.g. http://gpu-box:11434")
+    g.add_argument("--server", metavar="NAME", help="named Ollama server, e.g. amd or nvidia")
     g.add_argument("--gitlab-url", metavar="URL", help="e.g. https://gitlab.example.nl")
     g.add_argument("--project", action="append", metavar="PATH",
                    help="project to watch, group/name or id (repeatable)")
