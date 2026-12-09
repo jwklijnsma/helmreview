@@ -14,7 +14,7 @@ tenant-apps
 main · 18 findings · just now
 tenant-apps
 ⎇ main
-0c5b531 tenant apps
+6c8cd17 tenant apps
 clean
 model qwen2.5-coder:14b
 /srv/charts/tenant-apps
@@ -57,7 +57,7 @@ helmreview 0.1.2: tenant-apps — 2 unit(s): chart 1, manifests 1
 helm lint on 1 chart(s)…
 Static checks on 2 unit(s) (rendering charts with helm template)…
 note: charts/webapp: dependencies are not in charts/ (run `helm dependency build`); rendered the chart without them
-LLM review: 8 file(s), one request each to qwen2.5-coder:14b @ http://127.0.0.1:36137
+LLM review: 8 file(s), one request each to qwen2.5-coder:14b @ http://127.0.0.1:37167
   [1/8] ✓ charts/webapp/Chart.yaml 0s
   [2/8] ✓ charts/webapp/templates/NOTES.txt 0s
   [3/8] ✓ charts/webapp/templates/_helpers.tpl 0s
@@ -88,17 +88,17 @@ Results: 🟥 critical 1  🟧 high 5  🟨 medium 2  🟦 low 7  ⬜ info 3
 Report: /srv/charts/tenant-apps/.helmreview/report.md
 Report: /srv/charts/tenant-apps/.helmreview/report.json
 Report: /srv/charts/tenant-apps/.helmreview/report.sarif
-Done in 0.1s
+Done in 0.2s
 [exit 1]
 Fix preview
 platform-charts
-completed · 0s · just now
+completed · 1s · just now
 Log
 ↓ fix.patch
 ↓ fix-report.md
 Scan
 platform-charts
-findings at or above the fail-on level · 0s · just now
+findings at or above the fail-on level · 1s · just now
 Log
 ↓ report.md
 ↓ report.json

@@ -14,7 +14,7 @@ tenant-apps
 main · not scanned yet
 platform-charts
 ⎇ main
-702c719 webapp chart and raw manifests
+9c0a681 webapp chart and raw manifests
 clean
 model qwen2.5-coder:14b
 /srv/charts/platform-charts
@@ -24,7 +24,7 @@ Apply fixes
 Options
 · defaults from .helmreview.yml
 Fix preview · Finished
-0s · just now
+1s · just now
 Log
 All jobs
 completed
