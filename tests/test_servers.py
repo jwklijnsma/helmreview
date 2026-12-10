@@ -22,12 +22,12 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 def test_parse_servers_forms():
-    want = {"amd": "http://10.0.3.206:11434", "nvidia": "http://10.0.3.177:11434"}
-    assert servers.parse_servers("amd=10.0.3.206:11434, nvidia=http://10.0.3.177:11434/") == want
-    assert servers.parse_servers(["amd=http://10.0.3.206:11434",
-                                  {"name": "nvidia", "url": "http://10.0.3.177:11434"}]) == want
-    assert servers.parse_servers({"amd": {"url": "http://10.0.3.206:11434"},
-                                  "nvidia": "http://10.0.3.177:11434"}) == want
+    want = {"amd": "http://192.168.1.206:11434", "nvidia": "http://192.168.1.177:11434"}
+    assert servers.parse_servers("amd=192.168.1.206:11434, nvidia=http://192.168.1.177:11434/") == want
+    assert servers.parse_servers(["amd=http://192.168.1.206:11434",
+                                  {"name": "nvidia", "url": "http://192.168.1.177:11434"}]) == want
+    assert servers.parse_servers({"amd": {"url": "http://192.168.1.206:11434"},
+                                  "nvidia": "http://192.168.1.177:11434"}) == want
     # junk is dropped, not passed on
     assert servers.parse_servers("--evil=http://x,noequals,ok=") == {}
     assert servers.parse_servers(None) == {}

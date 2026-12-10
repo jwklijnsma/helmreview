@@ -40,7 +40,7 @@ house_rules: |
 |---|---|---|
 | `model` | `qwen2.5-coder:14b` | env `HELMREVIEW_MODEL`, `-m` |
 | `ollama_host` | `http://localhost:11434` | env `OLLAMA_HOST`, `--host`; **ignored in a repo config** |
-| `ollama_servers` | – | Named Ollama servers to choose from, e.g. `{amd: http://10.0.3.206:11434, nvidia: http://10.0.3.177:11434}`; env `OLLAMA_SERVERS`; **ignored in a repo config**. See [Choosing the AI server](#choosing-the-ai-server) |
+| `ollama_servers` | – | Named Ollama servers to choose from, e.g. `{amd: http://192.168.1.206:11434, nvidia: http://192.168.1.177:11434}`; env `OLLAMA_SERVERS`; **ignored in a repo config**. See [Choosing the AI server](#choosing-the-ai-server) |
 | `ollama_server` | – | Which of them to use (wins over `ollama_host`); env `OLLAMA_SERVER`, `--server`; the web UI can switch it |
 | `api_key` | – | Bearer token if Ollama sits behind an auth proxy; ignored in a repo config |
 | `num_ctx` | `16384` | Context window per request |
@@ -131,15 +131,15 @@ pick one per run:
 ```yaml
 # ~/.helmreview.yml
 ollama_servers:
-  amd: http://10.0.3.206:11434      # 2x Radeon Pro V620
-  nvidia: http://10.0.3.177:11434   # RTX 3080 + RTX 4000
+  amd: http://192.168.1.206:11434      # 2x Radeon Pro V620
+  nvidia: http://192.168.1.177:11434   # RTX 3080 + RTX 4000
 ollama_server: amd                  # the default
 ```
 
 or in the environment (container, systemd):
 
 ```bash
-OLLAMA_SERVERS=amd=http://10.0.3.206:11434,nvidia=http://10.0.3.177:11434
+OLLAMA_SERVERS=amd=http://192.168.1.206:11434,nvidia=http://192.168.1.177:11434
 OLLAMA_SERVER=amd
 ```
 

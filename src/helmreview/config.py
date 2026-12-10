@@ -24,7 +24,7 @@ REPO_UNTRUSTED_KEYS = {"ollama_host", "ollama_servers", "ollama_server", "api_ke
 class Config:
     ollama_host: str = "http://localhost:11434"
     # Named Ollama servers to choose from (--server NAME, web UI), e.g.
-    # {"amd": "http://10.0.3.206:11434", "nvidia": "http://10.0.3.177:11434"}.
+    # {"amd": "http://192.168.1.206:11434", "nvidia": "http://192.168.1.177:11434"}.
     ollama_servers: dict = field(default_factory=dict)
     ollama_server: str = ""           # the server to use; "" = ollama_host
     model: str = "qwen2.5-coder:14b"
