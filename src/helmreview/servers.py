@@ -4,8 +4,8 @@ Configure them once and pick one per run (``--server amd``) or in the web UI:
 
     # ~/.helmreview.yml
     ollama_servers:
-      amd: http://10.0.3.206:11434
-      nvidia: http://10.0.3.177:11434
+      amd: http://192.168.1.206:11434
+      nvidia: http://192.168.1.177:11434
     ollama_server: amd            # the default; empty = use ollama_host
 
 or with the environment: ``OLLAMA_SERVERS="amd=http://...:11434,nvidia=http://...:11434"``
