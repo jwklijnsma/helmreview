@@ -194,6 +194,14 @@ export function Login() {
   const { setAuthed, refreshRepos } = useApp();
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  const [ssoUrl, setSsoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    // Public endpoint: the SSO login link, when the server runs behind authentik.
+    fetch("/api/login-info", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setSsoUrl(d && typeof d.sso_url === "string" ? d.sso_url : null))
+      .catch(() => setSsoUrl(null));
+  }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
@@ -215,6 +223,11 @@ export function Login() {
         <input type="password" placeholder="token" autoComplete="off" required autoFocus value={token} onChange={(e) => setToken(e.target.value)} />
         <button className="btn primary" type="submit">Sign in</button>
       </form>
+      {ssoUrl && (
+        <p className="sso-login">
+          <a className="btn" href={ssoUrl}>Sign in with SSO (authentik)</a>
+        </p>
+      )}
       <div className="form-error">{error}</div>
     </div>
   );
