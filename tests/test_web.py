@@ -383,3 +383,43 @@ def test_cancel_just_before_the_process_starts(repos, ollama, tmp_path, monkeypa
     while job.active and time.time() - t0 < 15:
         time.sleep(0.1)
     assert job.status == "cancelled"
+
+
+# ---- SSO behind authentik forward auth (trusted proxy + user header)
+def test_sso_header_only_trusted_from_proxy(web):
+    import ipaddress as _ip
+    app, base = web[0], web[1]
+    hdr = {"X-authentik-username": "jan"}
+    # off by default: the header alone never signs anyone in
+    assert requests.get(base + "/api/status", headers=hdr).status_code == 401
+    # a proxy that is not us: still refused
+    app.trusted_proxies = (_ip.ip_network("10.9.9.9/32"),)
+    assert requests.get(base + "/api/status", headers=hdr).status_code == 401
+    # requests from the trusted proxy with the header are signed in
+    app.trusted_proxies = (_ip.ip_network("127.0.0.0/8"),)
+    assert requests.get(base + "/api/status", headers=hdr).status_code == 200
+    # ...but not without the header (or with an empty one)
+    assert requests.get(base + "/api/status").status_code == 401
+    assert requests.get(base + "/api/status", headers={"X-authentik-username": ""}).status_code == 401
+    # the token keeps working
+    assert requests.get(base + "/api/status", headers=AUTH).status_code == 200
+
+
+def test_login_info_is_public(web, monkeypatch):
+    app, base = web[0], web[1]
+    assert requests.get(base + "/api/login-info").json() == {"sso_url": None}
+    app.sso_url = "https://app.example.test/"
+    assert requests.get(base + "/api/login-info").json() == {"sso_url": "https://app.example.test/"}
+
+
+def test_sso_settings_from_env(web, monkeypatch):
+    import importlib
+    app = web[0]
+    mod = importlib.import_module(type(app).__module__)
+    prefix = mod.__name__.split(".")[0].upper()
+    monkeypatch.setenv(prefix + "_TRUSTED_PROXIES", "10.0.3.37, 192.168.1.0/24")
+    monkeypatch.setenv(prefix + "_SSO_URL", "https://app.example.test/")
+    mod.sso_settings_from_env(app)
+    assert [str(n) for n in app.trusted_proxies] == ["10.0.3.37/32", "192.168.1.0/24"]
+    assert app.sso_header == "X-authentik-username"
+    assert app.sso_url == "https://app.example.test/"

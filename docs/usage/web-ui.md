@@ -108,3 +108,20 @@ token travels in plain HTTP otherwise.
 
 To run the UI as a service, see [Docker](../deploy/docker.md) and
 [systemd service](../deploy/systemd.md).
+
+## Single sign-on behind a reverse proxy (authentik)
+
+Put the web UI behind a reverse proxy that does forward auth (for example Traefik's
+`forwardAuth` middleware with an authentik proxy provider) and tell helmreview which proxy to
+trust. Requests from that proxy that carry the signed-in user's name are let in without
+the access token; everything else still needs the token.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HELMREVIEW_TRUSTED_PROXIES` | *(empty: SSO off)* | Comma-separated IPs/CIDRs of the reverse proxy, e.g. `192.168.1.10` |
+| `HELMREVIEW_SSO_HEADER` | `X-authentik-username` | Header the proxy sets to the signed-in user |
+| `HELMREVIEW_SSO_URL` | *(empty)* | Shown as **Sign in with SSO** on the token page, e.g. `https://helmreview.example.com/` |
+
+Only trust a proxy that **overwrites** the header on every request (Traefik does this
+for every header in `authResponseHeaders`), and make sure the app's port can't be
+reached around the proxy by anything you don't trust.
