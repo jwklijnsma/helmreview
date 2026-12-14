@@ -53,8 +53,8 @@ above, and `auto-release` can also be started from the Actions tab.
 
 ## Dependency updates
 
-Renovate runs in this repository's own GitHub Actions (`renovate.yml`) every 4
-hours, and from **Actions › renovate › Run workflow**. `renovate.json` sets what it
+Dependency update pull requests come from the [Mend Renovate GitHub App](https://github.com/apps/renovate),
+installed on this repository. `renovate.json` sets what it
 updates: Python packages, the web UI's npm packages (minor and patch bumps in one
 PR), GitHub Actions (likewise), the container base image, versions pinned in the
 Dockerfile with a `# renovate:` comment, and the docs site's
@@ -64,11 +64,6 @@ knows about, including majors it is waiting on.
 `automerge.yml` merges patch and minor updates once every other check has passed;
 majors stay open for you. Merged updates go out with the weekly release.
 
-One-time setup: create a
-[fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
-for this repository, with **Contents**, **Pull requests**, **Issues** and
-**Workflows** set to *Read and write*, and save it as the Actions secret
-`RENOVATE_TOKEN`. `GITHUB_TOKEN` can't be used: pull requests it opens start no
-checks, so they would never be merged automatically. The pull requests are opened
-under your account, on `renovate/…` branches; the workflows recognise them by that
-branch name.
+One-time setup: install the [Mend Renovate GitHub App](https://github.com/apps/renovate) for
+this repository. No token or secret is needed; the pull requests are opened by
+`renovate[bot]` on `renovate/…` branches, and their checks run as usual.
