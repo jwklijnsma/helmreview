@@ -45,10 +45,11 @@ jobs:
   changes:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
+    timeout-minutes: 120
     outputs:
       skip: ${{ steps.count.outputs.skip }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The branch tip when the job starts, not when the run was queued: runs can
           # wait for each other (concurrency), and an earlier one may have released.
@@ -74,6 +75,7 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.skip != 'true'
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
+    timeout-minutes: 120
     permissions:
       contents: write
     outputs:
@@ -88,7 +90,7 @@ jobs:
           echo "::error::Releases are cut from main; you started this on ${GITHUB_REF_NAME}. (Dry runs may use any branch.)"
           exit 1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ !inputs.dry_run && github.ref_name || '' }}   # see the changes job
           fetch-depth: 0   # all tags, for the "already released" check
@@ -133,7 +135,7 @@ jobs:
               out.write(f"current={old_s}\nversion={new_s}\ntag={tag}\n")
           EOF
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
           cache: pip
@@ -180,6 +182,7 @@ jobs:
     # Runs after a successful bump (also in a dry run), or for a tag pushed by hand.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.bump.result == 'success') }}
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","projects"]') }}
+    timeout-minutes: 120
     permissions:
       contents: write
     env:
@@ -187,12 +190,12 @@ jobs:
       TAG: ${{ needs.bump.outputs.tag || github.ref_name }}
       DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
 
