@@ -22,14 +22,37 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # full history, so the weekly and manual runs can scan all of it
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      # The gitleaks CLI instead of gitleaks-action: the action unpacks into a fixed /tmp path, which collides
+      # when several self-hosted runners on one host scan at the same time. This uses a per-job directory
+      # and a pinned checksum (release v8.30.1, linux x64).
+      - name: Scan for secrets with gitleaks
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # The SARIF upload fails on the self-hosted runner (its HOME is outside the workspace); the log still lists any finding
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
-          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/gitleaks.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          curl -fsSL -o "$dir/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $dir/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/gitleaks.tar.gz" -C "$dir" gitleaks
+          range=""
+          if [ "$EVENT" = "pull_request" ]; then
+            range="${PR_BASE}..HEAD"
+          elif [ "$EVENT" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            range="${PUSH_BEFORE}..HEAD"
+          fi
+          if [ -n "$range" ]; then
+            echo "Scanning commits $range"
+            "$dir/gitleaks" git --redact --verbose --exit-code 2 --no-banner --log-opts="$range" .
+          else
+            echo "Scanning the whole history"
+            "$dir/gitleaks" git --redact --verbose --exit-code 2 --no-banner .
+          fi
