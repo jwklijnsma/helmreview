@@ -261,6 +261,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/docker.yml
     with:
       ref: ${{ needs.bump.outputs.ref }}
