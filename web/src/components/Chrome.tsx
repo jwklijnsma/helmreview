@@ -195,12 +195,17 @@ export function Login() {
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
   const [ssoUrl, setSsoUrl] = useState<string | null>(null);
+  // null until the server has said whether single sign-on is on: with SSO the token form is not shown
+  const [sso, setSso] = useState<boolean | null>(null);
   useEffect(() => {
-    // Public endpoint: the SSO login link, when the server runs behind authentik.
+    // Public endpoint: whether SSO is on and its login link.
     fetch("/api/login-info", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setSsoUrl(d && typeof d.sso_url === "string" ? d.sso_url : null))
-      .catch(() => setSsoUrl(null));
+      .then((d) => {
+        setSsoUrl(d && typeof d.sso_url === "string" ? d.sso_url : null);
+        setSso(!!(d && d.sso));
+      })
+      .catch(() => { setSsoUrl(null); setSso(false); });
   }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -217,12 +222,16 @@ export function Login() {
   return (
     <div className="center-box">
       <img src="/favicon.svg" alt="" width={44} height={44} />
-      <h1>Access token needed</h1>
-      <p>Open the link that <code>helmreview serve</code> printed in the terminal, or paste the token here.</p>
-      <form onSubmit={submit}>
-        <input type="password" placeholder="token" autoComplete="off" required autoFocus value={token} onChange={(e) => setToken(e.target.value)} />
-        <button className="btn primary" type="submit">Sign in</button>
-      </form>
+      <h1>{sso ? "Sign in" : "Access token needed"}</h1>
+      {sso === false && (
+        <>
+        <p>Open the link that <code>helmreview serve</code> printed in the terminal, or paste the token here.</p>
+        <form onSubmit={submit}>
+          <input type="password" placeholder="token" autoComplete="off" required autoFocus value={token} onChange={(e) => setToken(e.target.value)} />
+          <button className="btn primary" type="submit">Sign in</button>
+        </form>
+        </>
+      )}
       {ssoUrl && (
         <p className="sso-login">
           <a className="btn" href={ssoUrl}>Sign in with SSO (authentik)</a>
