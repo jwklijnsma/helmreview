@@ -407,9 +407,9 @@ def test_sso_header_only_trusted_from_proxy(web):
 
 def test_login_info_is_public(web, monkeypatch):
     app, base = web[0], web[1]
-    assert requests.get(base + "/api/login-info").json() == {"sso_url": None}
+    assert requests.get(base + "/api/login-info").json() == {"sso_url": None, "sso": False}
     app.sso_url = "https://app.example.test/"
-    assert requests.get(base + "/api/login-info").json() == {"sso_url": "https://app.example.test/"}
+    assert requests.get(base + "/api/login-info").json() == {"sso_url": "https://app.example.test/", "sso": True}
 
 
 def test_sso_settings_from_env(web, monkeypatch):
@@ -423,3 +423,61 @@ def test_sso_settings_from_env(web, monkeypatch):
     assert [str(n) for n in app.trusted_proxies] == ["10.0.3.37/32", "192.168.1.0/24"]
     assert app.sso_header == "X-authentik-username"
     assert app.sso_url == "https://app.example.test/"
+
+
+# ---------- token IP allowlist and token login off with SSO ----------
+class _SsoStub:
+    """Just enough of the OIDC client for the handler: nobody is signed in through it."""
+    cookie = "sso_session"
+    issuer = "https://sso.example.test/"
+
+    def user(self, sid):
+        return None
+
+    def session(self, sid):
+        return None
+
+
+def test_token_ip_allowlist(web, monkeypatch):
+    base = web[1]
+    monkeypatch.delenv("HELMREVIEW_API_ALLOWED_IPS", raising=False)
+    assert requests.get(base + "/api/repos", headers=AUTH).status_code == 200  # off by default
+    monkeypatch.setenv("HELMREVIEW_API_ALLOWED_IPS", "203.0.113.0/24")  # the test client is 127.0.0.1
+    assert requests.get(base + "/api/repos", headers=AUTH).status_code == 401
+    monkeypatch.setenv("HELMREVIEW_API_ALLOWED_IPS", "10.0.0.0/8, 127.0.0.1")
+    assert requests.get(base + "/api/repos", headers=AUTH).status_code == 200
+    monkeypatch.setenv("HELMREVIEW_API_ALLOWED_IPS", "not-an-ip")  # only bad entries: nobody
+    assert requests.get(base + "/api/repos", headers=AUTH).status_code == 401
+    # the web token login refuses an address outside the list too (403, no cookie)
+    monkeypatch.setenv("HELMREVIEW_API_ALLOWED_IPS", "203.0.113.0/24")
+    r = requests.post(base + "/api/login", json={"token": TOKEN}, headers={"X-Helmreview": "1"})
+    assert r.status_code == 403 and "Set-Cookie" not in r.headers
+
+
+def test_token_allowlist_proxy_header(web, monkeypatch):
+    base = web[1]
+    monkeypatch.setenv("HELMREVIEW_API_ALLOWED_IPS", "198.51.100.7")
+    monkeypatch.setenv("HELMREVIEW_TRUST_PROXY", "1")
+    ok = {**AUTH, "X-Forwarded-For": "1.2.3.4, 198.51.100.7"}  # last entry = added by the proxy
+    assert requests.get(base + "/api/repos", headers=ok).status_code == 200
+    forged = {**AUTH, "X-Forwarded-For": "198.51.100.7, 1.2.3.4"}
+    assert requests.get(base + "/api/repos", headers=forged).status_code == 401
+    monkeypatch.delenv("HELMREVIEW_TRUST_PROXY")
+    assert requests.get(base + "/api/repos", headers=ok).status_code == 401  # header ignored without the option
+
+
+def test_web_token_login_is_off_with_sso(web):
+    app, base = web[0], web[1]
+    info = requests.get(base + "/api/login-info").json()
+    assert info["sso"] is False
+    r = requests.post(base + "/api/login", json={"token": TOKEN}, headers={"X-Helmreview": "1"})
+    assert r.status_code == 200 and "helmreview_token" in r.headers.get("Set-Cookie", "")
+    app.oidc = _SsoStub()
+    info = requests.get(base + "/api/login-info").json()
+    assert info == {"sso": True, "sso_url": "/auth/login"}
+    r = requests.post(base + "/api/login", json={"token": TOKEN}, headers={"X-Helmreview": "1"})
+    assert r.status_code == 403 and "Set-Cookie" not in r.headers
+    assert requests.get(base + "/?token=" + TOKEN + "&local=1", allow_redirects=False).status_code == 403
+    # a cookie from before is not accepted any more, the Bearer header for scripts is
+    assert requests.get(base + "/api/repos", cookies={"helmreview_token": TOKEN}).status_code == 401
+    assert requests.get(base + "/api/repos", headers=AUTH).status_code == 200
